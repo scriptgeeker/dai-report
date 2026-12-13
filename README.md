@@ -2,7 +2,7 @@
 
 本地优先的工作日报工具。每天记录工作内容，AI 润色日报，按模板生成周报和月报。所有数据保存在浏览器本地，无后端、无账号、无追踪。
 
-在线试用：https://scriptgeeker.github.io/daily-report/dist/
+在线试用：https://scriptgeeker.github.io/dai-report/dist/
 
 <p align="center">
   <img src="docs/screenshot.png" alt="日报小工具界面" width="900" />
