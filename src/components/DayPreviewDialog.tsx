@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { Copy, FileText } from 'lucide-react';
+import { Copy, FileText, Sparkles } from 'lucide-react';
 import { fmtFull } from '../lib/date';
 import { useRememberedHeight } from '../lib/useRememberedHeight';
 import { Modal, ModalHead } from './Modal';
@@ -7,11 +7,18 @@ import { Modal, ModalHead } from './Modal';
 interface DayPreviewDialogProps {
   date: string;
   initialText: string;
+  model?: string | null;
   onCopy: (text: string) => void;
   onClose: () => void;
 }
 
-export function DayPreviewDialog({ date, initialText, onCopy, onClose }: DayPreviewDialogProps) {
+export function DayPreviewDialog({
+  date,
+  initialText,
+  model,
+  onCopy,
+  onClose,
+}: DayPreviewDialogProps) {
   const [text, setText] = useState(initialText);
   const areaRef = useRememberedHeight('daily-report:height:preview');
 
@@ -20,6 +27,14 @@ export function DayPreviewDialog({ date, initialText, onCopy, onClose }: DayPrev
       <ModalHead
         title="预览与复制"
         subtitle={`${fmtFull(date)} · 可直接修改，复制的内容不会写回日报`}
+        meta={
+          model && (
+            <span className="modal-meta" title="润色使用的模型">
+              <Sparkles size={11} />
+              {model}
+            </span>
+          )
+        }
         icon={<FileText size={17} />}
         onClose={onClose}
       />

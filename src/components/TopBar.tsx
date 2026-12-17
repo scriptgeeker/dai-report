@@ -1,7 +1,6 @@
 import { Search, Settings2 } from 'lucide-react';
 import type { AIConfig } from '../types';
-import { isAIConfigured, presetName } from '../lib/ai';
-import { PROVIDER_PRESETS } from '../defaults';
+import { activeProvider, isAIConfigured } from '../lib/ai';
 
 interface TopBarProps {
   ai: AIConfig;
@@ -11,6 +10,7 @@ interface TopBarProps {
 
 export function TopBar({ ai, onSearch, onSettings }: TopBarProps) {
   const ready = isAIConfigured(ai);
+  const provider = activeProvider(ai);
   return (
     <header className="topbar">
       <div className="brand">
@@ -37,7 +37,7 @@ export function TopBar({ ai, onSearch, onSettings }: TopBarProps) {
       >
         <span className="ai-dot" />
         <span className="ai-label">
-          {ready ? `${presetName(ai, PROVIDER_PRESETS)} · ${ai.model}` : 'AI 未配置'}
+          {ready ? `${provider.name} · ${provider.model}` : 'AI 未配置'}
         </span>
         <Settings2 size={14} />
       </button>

@@ -194,13 +194,15 @@ export default function App() {
     notify('已删除模块及其所有记录', 'info');
   }
 
-  function moveModule(id: string, delta: -1 | 1) {
+  function reorderModules(id: string, toIndex: number) {
     setData((prev) => {
-      const index = prev.modules.findIndex((m) => m.id === id);
-      const target = index + delta;
-      if (index < 0 || target < 0 || target >= prev.modules.length) return prev;
+      const from = prev.modules.findIndex((m) => m.id === id);
+      if (from < 0 || toIndex < 0 || toIndex >= prev.modules.length || from === toIndex) {
+        return prev;
+      }
       const modules = [...prev.modules];
-      [modules[index], modules[target]] = [modules[target], modules[index]];
+      const [moved] = modules.splice(from, 1);
+      modules.splice(toIndex, 0, moved);
       return { ...prev, modules };
     });
   }
@@ -210,7 +212,7 @@ export default function App() {
     notify('AI 设置已保存', 'success');
   }
 
-  function backfillPolish(date: string, values: Record<string, string>) {
+  function backfillPolish(date: string, values: Record<string, string>, model: string) {
     setData((prev) => {
       const snapshot: Record<string, string> = {};
       let days = prev.days;
@@ -237,7 +239,7 @@ export default function App() {
         days,
         restores: {
           ...prev.restores,
-          [date]: { values: snapshot, createdAt: Date.now() },
+          [date]: { values: snapshot, createdAt: Date.now(), model: model || undefined },
         },
       };
     });
@@ -411,7 +413,7 @@ export default function App() {
           onAdd={addModule}
           onRename={renameModule}
           onDelete={deleteModule}
-          onMove={moveModule}
+          onReorder={reorderModules}
           onTogglePin={togglePin}
           onClose={closeDialog}
         />
@@ -422,6 +424,7 @@ export default function App() {
           key={dialog.date}
           date={dialog.date}
           initialText={dayReportText(data, dialog.date)}
+          model={data.restores[dialog.date]?.model ?? null}
           onCopy={copyDayText}
           onClose={closeDialog}
         />
@@ -434,8 +437,8 @@ export default function App() {
           ai={data.ai}
           prompt={buildPolishPrompt(data, dialog.date)}
           modules={data.modules}
-          onBackfill={(values) => {
-            backfillPolish(dialog.date, values);
+          onBackfill={(values, model) => {
+            backfillPolish(dialog.date, values, model);
             setDialog(null);
           }}
           onOpenSettings={() => setDialog({ kind: 'settings' })}

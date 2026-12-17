@@ -41,11 +41,13 @@ export function Modal({ children, onClose, width = '42rem', className = '' }: Mo
 export function ModalHead({
   title,
   subtitle,
+  meta,
   onClose,
   icon,
 }: {
   title: string;
   subtitle?: string;
+  meta?: ReactNode;
   onClose: () => void;
   icon?: ReactNode;
 }) {
@@ -54,7 +56,10 @@ export function ModalHead({
       <div className="modal-heading">
         {icon && <span className="modal-icon">{icon}</span>}
         <div>
-          <h2>{title}</h2>
+          <div className="modal-title-row">
+            <h2>{title}</h2>
+            {meta}
+          </div>
           {subtitle && <p>{subtitle}</p>}
         </div>
       </div>

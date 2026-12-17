@@ -59,6 +59,13 @@ export function ArchiveDialog({ archive, onUpdate, onDelete, onClose, notify }: 
         subtitle={`${rangeLabel(archive.start, archive.end)} · ${archive.sourceDays} 天日报 · 归档于 ${fmtDateTime(
           archive.createdAt,
         )}`}
+        meta={
+          archive.model && (
+            <span className="modal-meta" title="生成该归档的模型">
+              {archive.model}
+            </span>
+          )
+        }
         icon={<span className={`tag-dot ${archive.type}`} />}
         onClose={onClose}
       />

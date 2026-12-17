@@ -1,11 +1,12 @@
 import { useEffect, useRef, useState } from 'react';
 import { AlertCircle, CornerDownLeft, Copy, Loader2, RefreshCw, Sparkles, Settings2 } from 'lucide-react';
 import type { AIConfig, AIRequest, ModuleDef } from '../types';
-import { requestAI } from '../lib/ai';
+import { activeProvider, requestAI } from '../lib/ai';
 import { sectionsFromPolished } from '../lib/content';
 import { fmtFull } from '../lib/date';
 import { copyText, sanitizeOutput } from '../lib/text';
 import { useRememberedHeight } from '../lib/useRememberedHeight';
+import { useElapsedSeconds } from '../lib/useElapsedSeconds';
 import { Modal, ModalHead } from './Modal';
 import type { ToastKind } from './Toast';
 
@@ -14,7 +15,7 @@ interface PolishDialogProps {
   ai: AIConfig;
   prompt: AIRequest | null;
   modules: ModuleDef[];
-  onBackfill: (values: Record<string, string>) => void;
+  onBackfill: (values: Record<string, string>, model: string) => void;
   onOpenSettings: () => void;
   onClose: () => void;
   notify: (message: string, kind?: ToastKind) => void;
@@ -24,7 +25,8 @@ const polishedCache = new Map<string, string>();
 
 function cacheKey(date: string, ai: AIConfig, prompt: AIRequest | null): string {
   if (!prompt) return '';
-  return [date, ai.preset, ai.baseUrl.trim(), ai.model.trim(), prompt.system, prompt.user].join(
+  const provider = activeProvider(ai);
+  return [date, provider.id, provider.baseUrl.trim(), provider.model.trim(), prompt.system, prompt.user].join(
     '\u0000',
   );
 }
@@ -52,6 +54,7 @@ export function PolishDialog({
   const [loading, setLoading] = useState(false);
   const controllerRef = useRef<AbortController | null>(null);
   const resultRef = useRememberedHeight('daily-report:height:polish');
+  const elapsed = useElapsedSeconds(loading);
 
   function run(force = false) {
     if (!prompt) {
@@ -107,7 +110,7 @@ export function PolishDialog({
       notify('未能从结果中识别出模块标题，无法自动回填；可手动复制使用', 'error');
       return;
     }
-    onBackfill(values);
+    onBackfill(values, activeProvider(ai).model.trim());
   }
 
   return (
@@ -123,7 +126,7 @@ export function PolishDialog({
           <div className="ai-loading">
             <Loader2 size={22} className="spin" />
             <p>正在润色日报，请稍候…</p>
-            <span>通常需要几秒到半分钟，取决于所选模型。</span>
+            <span>已用时 {elapsed} 秒 · 通常需要几秒到半分钟，取决于所选模型。</span>
           </div>
         )}
 

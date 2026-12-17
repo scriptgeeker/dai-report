@@ -1,4 +1,4 @@
-import type { AIConfig, AIProtocol, AppData } from './types';
+import type { AIConfig, AIProvider, AppData } from './types';
 
 export function uid(): string {
   if (typeof crypto !== 'undefined' && typeof crypto.randomUUID === 'function') {
@@ -7,93 +7,18 @@ export function uid(): string {
   return `id-${Date.now()}-${Math.random().toString(36).slice(2, 10)}`;
 }
 
-export interface ProviderPreset {
-  id: string;
-  name: string;
-  shortName?: string;
-  protocol: AIProtocol;
-  baseUrl: string;
-  model: string;
-  models: string[];
-  hint?: string;
-}
-
-export const PROVIDER_PRESETS: ProviderPreset[] = [
-  {
-    id: 'deepseek',
-    name: 'DeepSeek',
-    protocol: 'openai',
-    baseUrl: 'https://api.deepseek.com',
-    model: 'deepseek-flash',
-    models: ['deepseek-flash'],
-  },
-  {
-    id: 'moonshot',
-    name: 'Kimi',
-    protocol: 'openai',
-    baseUrl: 'https://api.moonshot.cn/v1',
-    model: 'kimi-k3',
-    models: ['kimi-k3'],
-  },
-  {
-    id: 'minimax',
-    name: 'MiniMax',
-    protocol: 'openai',
-    baseUrl: 'https://api.minimax.cn/v1',
-    model: 'MiniMax-M3.1-Flash',
-    models: ['MiniMax-M3.1-Flash'],
-  },
-  {
-    id: 'openai',
-    name: 'OpenAI',
-    protocol: 'openai',
-    baseUrl: 'https://api.openai.com/v1',
-    model: 'gpt-6-luna',
-    models: ['gpt-6-luna', 'gpt-6-sol', 'gpt-6-astra', 'gpt-5-mini'],
-  },
-  {
-    id: 'anthropic',
-    name: 'Anthropic Claude',
-    protocol: 'anthropic',
-    baseUrl: 'https://api.anthropic.com',
-    model: 'claude-sonnet-5-5',
-    models: ['claude-sonnet-5-5', 'claude-sonnet-5', 'claude-opus-4-5', 'claude-haiku-4-5'],
-  },
-  {
-    id: 'gemini',
-    name: 'Google Gemini',
-    protocol: 'gemini',
-    baseUrl: 'https://generativelanguage.googleapis.com',
-    model: 'gemini-3-flash',
-    models: ['gemini-3-flash', 'gemini-3.1-flash-lite', 'gemini-2.5-flash'],
-  },
-  {
-    id: 'ollama',
-    name: 'Ollama（本地）',
-    protocol: 'openai',
-    baseUrl: 'http://localhost:11434/v1',
-    model: 'qwen3:8b',
-    models: ['qwen3:8b', 'qwen2.5:7b', 'llama3.1:8b'],
-    hint: '本地模型无需 API Key，需允许浏览器跨域访问（OLLAMA_ORIGINS=*）。',
-  },
-  {
-    id: 'custom',
-    name: '自定义（OpenAI 兼容）',
-    shortName: '自定义',
-    protocol: 'openai',
-    baseUrl: '',
-    model: '',
-    models: [],
-  },
-];
-
-export const DEFAULT_AI: AIConfig = {
-  preset: 'deepseek',
+export const DEEPSEEK_PROVIDER: AIProvider = {
+  id: 'deepseek',
+  name: 'DeepSeek',
   protocol: 'openai',
   baseUrl: 'https://api.deepseek.com',
   model: 'deepseek-flash',
-  apiKeys: {},
-  providerConfigs: {},
+  apiKey: '',
+};
+
+export const DEFAULT_AI: AIConfig = {
+  activeId: DEEPSEEK_PROVIDER.id,
+  providers: [{ ...DEEPSEEK_PROVIDER }],
 };
 
 /** Shared language-style prompt for daily polish, weekly and monthly reports. */
@@ -132,7 +57,7 @@ export function createDefaultData(): AppData {
     ],
     days: {},
     archives: [],
-    ai: { ...DEFAULT_AI },
+    ai: { activeId: DEFAULT_AI.activeId, providers: DEFAULT_AI.providers.map((p) => ({ ...p })) },
     templates: { daily: '', weekly: '', monthly: '' },
     stylePrompt: DEFAULT_STYLE_PROMPT,
     restores: {},

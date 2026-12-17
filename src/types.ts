@@ -22,24 +22,23 @@ export interface Archive {
   end: string;
   content: string;
   sourceDays: number;
+  model?: string;
   createdAt: number;
   updatedAt: number;
 }
 
-export interface ProviderConfig {
-  baseUrl: string;
-  model: string;
-}
-
-export interface AIConfig {
-  preset: string;
+export interface AIProvider {
+  id: string;
+  name: string;
   protocol: AIProtocol;
   baseUrl: string;
   model: string;
-  /** API keys keyed by provider preset id, so each provider keeps its own key. */
-  apiKeys: Record<string, string>;
-  /** Manually edited base URL and model per provider. */
-  providerConfigs: Record<string, ProviderConfig>;
+  apiKey: string;
+}
+
+export interface AIConfig {
+  activeId: string;
+  providers: AIProvider[];
 }
 
 export interface Templates {
@@ -52,6 +51,8 @@ export interface RestoreEntry {
   /** Per-module values before backfill; null = entry written by older versions. */
   values: Record<string, string | null>;
   createdAt: number;
+  /** Model that polished the backfilled content; absent for older restores. */
+  model?: string;
 }
 
 export interface AppData {

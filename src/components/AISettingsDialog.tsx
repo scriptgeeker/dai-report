@@ -9,13 +9,15 @@ import {
   KeyRound,
   Loader2,
   MessageSquareText,
+  Plus,
   RotateCcw,
   Settings2,
+  Trash2,
   Wand2,
 } from 'lucide-react';
-import type { AIConfig, Templates } from '../types';
-import { DEFAULT_STYLE_PROMPT, PROVIDER_PRESETS } from '../defaults';
-import { apiKeyFor, listModels, testAIConnection } from '../lib/ai';
+import type { AIConfig, AIProtocol, AIProvider, Templates } from '../types';
+import { DEFAULT_STYLE_PROMPT, uid } from '../defaults';
+import { isBuiltInProvider, listModels, testAIConnection } from '../lib/ai';
 import { Modal, ModalHead } from './Modal';
 
 interface AISettingsDialogProps {
@@ -28,11 +30,11 @@ interface AISettingsDialogProps {
 
 type TestState = { status: 'idle' | 'loading' | 'success' | 'error'; message: string };
 
-const PROTOCOL_LABEL: Record<AIConfig['protocol'], string> = {
-  openai: 'OpenAI 兼容接口',
-  anthropic: 'Anthropic Messages',
-  gemini: 'Google Gemini',
-};
+const PROTOCOL_OPTIONS: { id: AIProtocol; label: string }[] = [
+  { id: 'openai', label: 'OpenAI 兼容接口' },
+  { id: 'anthropic', label: 'Anthropic Messages' },
+  { id: 'gemini', label: 'Google Gemini' },
+];
 
 const TEMPLATE_TABS: { id: keyof Templates; label: string; placeholder: string }[] = [
   {
@@ -52,12 +54,11 @@ const TEMPLATE_TABS: { id: keyof Templates; label: string; placeholder: string }
   },
 ];
 
-function needsKey(ai: AIConfig): boolean {
-  return ai.preset !== 'ollama' && ai.preset !== 'custom';
-}
-
 export function AISettingsDialog({ ai, templates, stylePrompt, onSave, onClose }: AISettingsDialogProps) {
-  const [draft, setDraft] = useState<AIConfig>({ ...ai });
+  const [draft, setDraft] = useState<AIConfig>(() => ({
+    activeId: ai.activeId,
+    providers: ai.providers.map((p) => ({ ...p })),
+  }));
   const [draftTemplates, setDraftTemplates] = useState<Templates>({ ...templates });
   const [draftStyle, setDraftStyle] = useState(stylePrompt);
   const [templateTab, setTemplateTab] = useState<keyof Templates>('daily');
@@ -67,14 +68,17 @@ export function AISettingsDialog({ ai, templates, stylePrompt, onSave, onClose }
   const [modelLoad, setModelLoad] = useState<TestState>({ status: 'idle', message: '' });
   const [modelOpen, setModelOpen] = useState(false);
   const [providerOpen, setProviderOpen] = useState(false);
+  const [protocolOpen, setProtocolOpen] = useState(false);
   const [loadedSignature, setLoadedSignature] = useState('');
   const controllerRef = useRef<AbortController | null>(null);
   const modelsControllerRef = useRef<AbortController | null>(null);
   const modelFieldRef = useRef<HTMLDivElement | null>(null);
   const providerFieldRef = useRef<HTMLDivElement | null>(null);
+  const protocolFieldRef = useRef<HTMLDivElement | null>(null);
 
-  const preset = PROVIDER_PRESETS.find((item) => item.id === draft.preset);
-  const currentKey = apiKeyFor(draft);
+  const provider = draft.providers.find((item) => item.id === draft.activeId) ?? draft.providers[0];
+  const builtIn = isBuiltInProvider(provider);
+  const currentKey = provider.apiKey.trim();
 
   useEffect(() => {
     return () => {
@@ -84,32 +88,19 @@ export function AISettingsDialog({ ai, templates, stylePrompt, onSave, onClose }
   }, []);
 
   useEffect(() => {
-    if (!modelOpen) return;
+    if (!modelOpen && !providerOpen && !protocolOpen) return;
     const onDown = (e: MouseEvent) => {
-      if (!modelFieldRef.current?.contains(e.target as Node)) setModelOpen(false);
+      const target = e.target as Node;
+      if (modelOpen && !modelFieldRef.current?.contains(target)) setModelOpen(false);
+      if (providerOpen && !providerFieldRef.current?.contains(target)) setProviderOpen(false);
+      if (protocolOpen && !protocolFieldRef.current?.contains(target)) setProtocolOpen(false);
     };
     const onKey = (e: KeyboardEvent) => {
       if (e.key !== 'Escape') return;
       e.stopPropagation();
       setModelOpen(false);
-    };
-    document.addEventListener('mousedown', onDown);
-    document.addEventListener('keydown', onKey, true);
-    return () => {
-      document.removeEventListener('mousedown', onDown);
-      document.removeEventListener('keydown', onKey, true);
-    };
-  }, [modelOpen]);
-
-  useEffect(() => {
-    if (!providerOpen) return;
-    const onDown = (e: MouseEvent) => {
-      if (!providerFieldRef.current?.contains(e.target as Node)) setProviderOpen(false);
-    };
-    const onKey = (e: KeyboardEvent) => {
-      if (e.key !== 'Escape') return;
-      e.stopPropagation();
       setProviderOpen(false);
+      setProtocolOpen(false);
     };
     document.addEventListener('mousedown', onDown);
     document.addEventListener('keydown', onKey, true);
@@ -117,69 +108,81 @@ export function AISettingsDialog({ ai, templates, stylePrompt, onSave, onClose }
       document.removeEventListener('mousedown', onDown);
       document.removeEventListener('keydown', onKey, true);
     };
-  }, [providerOpen]);
+  }, [modelOpen, providerOpen, protocolOpen]);
 
   function validate(): string | null {
-    if (!draft.baseUrl.trim()) return '请填写接口地址。';
-    if (!draft.model.trim()) return '请填写模型名称。';
-    if (needsKey(draft) && !currentKey) return '请填写 API Key。';
+    if (!provider.baseUrl.trim()) return '请填写接口地址。';
+    if (!provider.model.trim()) return '请填写模型名称。';
+    if (builtIn && !currentKey) return '请填写 API Key。';
     return null;
   }
 
-  /** Persist manually edited address/model for the current provider; drop untouched defaults. */
-  function syncProviderConfig(config: AIConfig): AIConfig['providerConfigs'] {
-    const providerConfigs = { ...config.providerConfigs };
-    const preset = PROVIDER_PRESETS.find((item) => item.id === config.preset);
-    const baseUrl = config.baseUrl.trim();
-    const model = config.model.trim();
-    if (baseUrl && model && (!preset || baseUrl !== preset.baseUrl || model !== preset.model)) {
-      providerConfigs[config.preset] = { baseUrl, model };
-    } else {
-      delete providerConfigs[config.preset];
-    }
-    return providerConfigs;
-  }
-
-  function changePreset(id: string) {
-    const next = PROVIDER_PRESETS.find((item) => item.id === id);
-    if (!next) return;
+  function resetChecks() {
     modelsControllerRef.current?.abort();
-    setDraft((prev) => {
-      const providerConfigs = syncProviderConfig(prev);
-      const saved = providerConfigs[next.id];
-      return {
-        ...prev,
-        preset: next.id,
-        protocol: next.protocol,
-        baseUrl: saved?.baseUrl ?? next.baseUrl,
-        model: saved?.model ?? next.model,
-        providerConfigs,
-      };
-    });
     setTest({ status: 'idle', message: '' });
     setModels([]);
     setModelLoad({ status: 'idle', message: '' });
     setLoadedSignature('');
     setModelOpen(false);
+    setProviderOpen(false);
+    setProtocolOpen(false);
   }
 
-  function modelSignature(ai: AIConfig): string {
-    return `${ai.preset}|${ai.baseUrl.trim()}|${apiKeyFor(ai)}`;
+  function updateProvider(patch: Partial<AIProvider>) {
+    setDraft((prev) => ({
+      ...prev,
+      providers: prev.providers.map((p) => (p.id === prev.activeId ? { ...p, ...patch } : p)),
+    }));
+  }
+
+  function switchProvider(id: string) {
+    setProviderOpen(false);
+    if (id === draft.activeId) return;
+    resetChecks();
+    setShowKey(false);
+    setDraft((prev) => ({ ...prev, activeId: id }));
+  }
+
+  function addProvider() {
+    const id = uid();
+    resetChecks();
+    setShowKey(false);
+    setDraft((prev) => ({
+      activeId: id,
+      providers: [
+        ...prev.providers,
+        { id, name: '', protocol: 'openai', baseUrl: '', model: '', apiKey: '' },
+      ],
+    }));
+  }
+
+  function removeProvider() {
+    if (builtIn) return;
+    resetChecks();
+    setShowKey(false);
+    setDraft((prev) => {
+      const providers = prev.providers.filter((p) => p.id !== prev.activeId);
+      return { activeId: providers[0].id, providers };
+    });
+  }
+
+  function modelSignature(target: AIProvider): string {
+    return `${target.id}|${target.baseUrl.trim()}|${target.apiKey.trim()}`;
   }
 
   async function loadModels(): Promise<boolean> {
-    if (!draft.baseUrl.trim()) {
+    if (!provider.baseUrl.trim()) {
       setModelLoad({ status: 'error', message: '请先填写接口地址。' });
       return false;
     }
-    if (needsKey(draft) && !currentKey) {
+    if (builtIn && !currentKey) {
       setModelLoad({ status: 'error', message: '请先填写 API Key。' });
       return false;
     }
     modelsControllerRef.current?.abort();
     const controller = new AbortController();
     modelsControllerRef.current = controller;
-    const signature = modelSignature(draft);
+    const signature = modelSignature(provider);
     setModelLoad({ status: 'loading', message: '正在获取可用模型…' });
     try {
       const ids = await listModels(draft, controller.signal);
@@ -200,13 +203,14 @@ export function AISettingsDialog({ ai, templates, stylePrompt, onSave, onClose }
   function openModelList(force = false) {
     if (modelOpen && !force) return;
     setProviderOpen(false);
+    setProtocolOpen(false);
     setModelOpen(true);
     if (force) {
       void loadModels();
       return;
     }
     if (modelLoad.status === 'loading') return;
-    if (modelLoad.status === 'success' && loadedSignature === modelSignature(draft)) return;
+    if (modelLoad.status === 'success' && loadedSignature === modelSignature(provider)) return;
     void loadModels();
   }
 
@@ -220,7 +224,14 @@ export function AISettingsDialog({ ai, templates, stylePrompt, onSave, onClose }
 
   function toggleProviderList() {
     setModelOpen(false);
+    setProtocolOpen(false);
     setProviderOpen((prev) => !prev);
+  }
+
+  function toggleProtocolList() {
+    setModelOpen(false);
+    setProviderOpen(false);
+    setProtocolOpen((prev) => !prev);
   }
 
   async function runTest() {
@@ -242,34 +253,31 @@ export function AISettingsDialog({ ai, templates, stylePrompt, onSave, onClose }
     }
   }
 
-  function updateApiKey(value: string) {
-    setDraft((prev) => {
-      const apiKeys = { ...prev.apiKeys };
-      if (value) apiKeys[prev.preset] = value;
-      else delete apiKeys[prev.preset];
-      return { ...prev, apiKeys };
-    });
-  }
-
   function save() {
     const problem = validate();
     if (problem) {
       setTest({ status: 'error', message: problem });
       return;
     }
-    const apiKeys = Object.fromEntries(
-      Object.entries(draft.apiKeys)
-        .map(([slot, key]) => [slot, key.trim()] as const)
-        .filter(([, key]) => key),
-    );
+    const providers = draft.providers
+      .filter(
+        (p) =>
+          isBuiltInProvider(p) ||
+          p.name.trim() ||
+          p.baseUrl.trim() ||
+          p.model.trim() ||
+          p.apiKey.trim(),
+      )
+      .map((p) => ({
+        ...p,
+        name: isBuiltInProvider(p) ? 'DeepSeek' : p.name.trim() || '自定义服务商',
+        protocol: isBuiltInProvider(p) ? ('openai' as const) : p.protocol,
+        baseUrl: p.baseUrl.trim(),
+        model: p.model.trim(),
+        apiKey: p.apiKey.trim(),
+      }));
     onSave(
-      {
-        ...draft,
-        baseUrl: draft.baseUrl.trim(),
-        model: draft.model.trim(),
-        apiKeys,
-        providerConfigs: syncProviderConfig(draft),
-      },
+      { activeId: draft.activeId, providers },
       {
         daily: draftTemplates.daily,
         weekly: draftTemplates.weekly,
@@ -305,46 +313,98 @@ export function AISettingsDialog({ ai, templates, stylePrompt, onSave, onClose }
               aria-haspopup="listbox"
               aria-expanded={providerOpen}
             >
-              <span>{preset?.name || '选择服务商'}</span>
+              <span>{provider.name.trim() || '未命名服务商'}</span>
               <ChevronDown size={14} />
             </button>
             {providerOpen && (
               <div className="model-menu provider-menu" role="listbox">
-                {PROVIDER_PRESETS.map((item) => (
+                {draft.providers.map((item) => (
                   <button
                     key={item.id}
                     type="button"
                     role="option"
-                    aria-selected={item.id === draft.preset}
-                    className={`model-option ${item.id === draft.preset ? 'is-active' : ''}`}
-                    onClick={() => {
-                      changePreset(item.id);
-                      setProviderOpen(false);
-                    }}
+                    aria-selected={item.id === draft.activeId}
+                    className={`model-option ${item.id === draft.activeId ? 'is-active' : ''}`}
+                    onClick={() => switchProvider(item.id)}
                   >
-                    {item.name}
+                    {item.name.trim() || '未命名服务商'}
                   </button>
                 ))}
+                <button type="button" className="model-option provider-add" onClick={addProvider}>
+                  <Plus size={13} />
+                  添加服务商
+                </button>
               </div>
             )}
           </div>
-          {preset?.hint && <p className="hint">{preset.hint}</p>}
         </div>
+
+        {!builtIn && (
+          <div className="field-grid">
+            <div className="field">
+              <label>名称</label>
+              <input
+                className="input"
+                value={provider.name}
+                onChange={(e) => updateProvider({ name: e.target.value })}
+                placeholder="例如：火山方舟"
+                spellCheck={false}
+              />
+            </div>
+            <div className="field">
+              <label>接口类型</label>
+              <div className="select-field" ref={protocolFieldRef}>
+                <button
+                  type="button"
+                  className={`input select-trigger ${protocolOpen ? 'is-open' : ''}`}
+                  onClick={toggleProtocolList}
+                  aria-haspopup="listbox"
+                  aria-expanded={protocolOpen}
+                >
+                  <span>
+                    {PROTOCOL_OPTIONS.find((item) => item.id === provider.protocol)?.label ||
+                      PROTOCOL_OPTIONS[0].label}
+                  </span>
+                  <ChevronDown size={14} />
+                </button>
+                {protocolOpen && (
+                  <div className="model-menu provider-menu" role="listbox">
+                    {PROTOCOL_OPTIONS.map((item) => (
+                      <button
+                        key={item.id}
+                        type="button"
+                        role="option"
+                        aria-selected={item.id === provider.protocol}
+                        className={`model-option ${item.id === provider.protocol ? 'is-active' : ''}`}
+                        onClick={() => {
+                          updateProvider({ protocol: item.id });
+                          setProtocolOpen(false);
+                        }}
+                      >
+                        {item.label}
+                      </button>
+                    ))}
+                  </div>
+                )}
+              </div>
+            </div>
+          </div>
+        )}
 
         <div className="field-grid">
           <div className="field">
             <label>接口地址</label>
             <input
               className="input"
-              value={draft.baseUrl}
-              onChange={(e) => setDraft({ ...draft, baseUrl: e.target.value })}
-              placeholder={preset?.baseUrl || 'https://api.example.com/v1'}
+              value={provider.baseUrl}
+              onChange={(e) => updateProvider({ baseUrl: e.target.value })}
+              placeholder={builtIn ? 'https://api.deepseek.com' : 'https://api.example.com/v1'}
               spellCheck={false}
             />
             <p className="hint">
-              {draft.preset === 'custom'
-                ? 'OpenAI 兼容接口，填基础地址即可。'
-                : '已预填官方地址，使用代理时可替换。'}
+              {builtIn
+                ? '已预填官方地址，使用代理时可替换。'
+                : '填写接口的基础地址，例如 https://api.example.com/v1'}
             </p>
           </div>
           <div className="field">
@@ -355,10 +415,10 @@ export function AISettingsDialog({ ai, templates, stylePrompt, onSave, onClose }
             >
               <input
                 className="input"
-                value={draft.model}
-                onChange={(e) => setDraft({ ...draft, model: e.target.value })}
+                value={provider.model}
+                onChange={(e) => updateProvider({ model: e.target.value })}
                 onClick={() => openModelList()}
-                placeholder={preset?.models[0] || '模型名称'}
+                placeholder={builtIn ? 'deepseek-flash' : '模型名称'}
                 spellCheck={false}
                 autoComplete="off"
                 role="combobox"
@@ -392,10 +452,10 @@ export function AISettingsDialog({ ai, templates, stylePrompt, onSave, onClose }
                           key={id}
                           type="button"
                           role="option"
-                          aria-selected={id === draft.model}
-                          className={`model-option ${id === draft.model ? 'is-active' : ''}`}
+                          aria-selected={id === provider.model}
+                          className={`model-option ${id === provider.model ? 'is-active' : ''}`}
                           onClick={() => {
-                            setDraft({ ...draft, model: id });
+                            updateProvider({ model: id });
                             setModelOpen(false);
                           }}
                         >
@@ -414,21 +474,25 @@ export function AISettingsDialog({ ai, templates, stylePrompt, onSave, onClose }
                 </div>
               )}
             </div>
-            <p className="hint">日常润色建议使用 flash / mini 等轻量模型。</p>
+            <p className="hint">
+              {builtIn
+                ? '默认 deepseek-flash，已关闭思考模式。'
+                : '日常润色建议使用 flash / mini 等轻量模型。'}
+            </p>
           </div>
         </div>
 
         <div className="field">
           <label>
             <KeyRound size={13} /> API Key
-            {!needsKey(draft) && <span className="label-note">可留空</span>}
+            {!builtIn && <span className="label-note">可留空</span>}
           </label>
           <div className="key-field">
             <input
               className="input"
               type={showKey ? 'text' : 'password'}
-              value={currentKey}
-              onChange={(e) => updateApiKey(e.target.value)}
+              value={provider.apiKey}
+              onChange={(e) => updateProvider({ apiKey: e.target.value })}
               placeholder="sk-…"
               autoComplete="off"
               spellCheck={false}
@@ -443,7 +507,7 @@ export function AISettingsDialog({ ai, templates, stylePrompt, onSave, onClose }
             </button>
           </div>
           <p className="hint">
-            每个模型提供商分别保存密钥，密钥仅存储在本机浏览器中。
+            每个服务商分别保存密钥，密钥仅存储在本机浏览器中。
           </p>
         </div>
 
@@ -464,6 +528,16 @@ export function AISettingsDialog({ ai, templates, stylePrompt, onSave, onClose }
               {test.status === 'loading' && <Loader2 size={14} className="spin" />}
               {test.message}
             </span>
+          )}
+          {!builtIn && (
+            <button
+              type="button"
+              className="btn btn-danger-ghost provider-delete"
+              onClick={removeProvider}
+            >
+              <Trash2 size={14} />
+              删除服务商
+            </button>
           )}
         </div>
 

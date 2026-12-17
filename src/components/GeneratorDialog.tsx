@@ -9,12 +9,13 @@ import {
   Settings2,
 } from 'lucide-react';
 import type { AIConfig, AppData, Archive, ArchiveType } from '../types';
-import { requestAI } from '../lib/ai';
+import { activeProvider, requestAI } from '../lib/ai';
 import { reportSourceDays } from '../lib/content';
 import { fmtMonthDay, rangeLabel } from '../lib/date';
 import { buildReportPrompt, defaultReportTitle } from '../lib/prompts';
 import { copyText, sanitizeOutput } from '../lib/text';
 import { useRememberedHeight } from '../lib/useRememberedHeight';
+import { useElapsedSeconds } from '../lib/useElapsedSeconds';
 import { uid } from '../defaults';
 import { Modal, ModalHead } from './Modal';
 import type { ToastKind } from './Toast';
@@ -63,6 +64,7 @@ export function GeneratorDialog({
   const controllerRef = useRef<AbortController | null>(null);
   const archiveIdRef = useRef<string | null>(null);
   const contentRef = useRememberedHeight('daily-report:height:report');
+  const elapsed = useElapsedSeconds(loading);
 
   function run() {
     if (!prompt) {
@@ -74,6 +76,7 @@ export function GeneratorDialog({
     controllerRef.current = controller;
     setLoading(true);
     setError(null);
+    const model = activeProvider(ai).model.trim();
     requestAI(ai, prompt, controller.signal)
       .then((text) => {
         if (controllerRef.current !== controller) return;
@@ -92,12 +95,13 @@ export function GeneratorDialog({
             end,
             content: clean,
             sourceDays,
+            model,
             createdAt: Date.now(),
             updatedAt: Date.now(),
           });
           notify(`已生成${label}并归档`, 'success');
         } else {
-          onUpdateArchive(archiveIdRef.current, { content: clean, updatedAt: Date.now() });
+          onUpdateArchive(archiveIdRef.current, { content: clean, model, updatedAt: Date.now() });
           notify(`已重新生成并更新归档${label}`, 'success');
         }
       })
@@ -155,7 +159,7 @@ export function GeneratorDialog({
           <div className="ai-loading">
             <Loader2 size={22} className="spin" />
             <p>AI 正在归纳 {sourceDays} 天的日报内容…</p>
-            <span>生成完整{label}通常需要十几秒到半分钟。</span>
+            <span>已用时 {elapsed} 秒 · 生成完整{label}通常需要十几秒到半分钟。</span>
             <div className="date-chips">
               {sortedDates.slice(0, 12).map((date) => (
                 <span key={date} className="date-chip">

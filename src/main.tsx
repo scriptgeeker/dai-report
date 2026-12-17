@@ -6,3 +6,9 @@ const container = document.getElementById('root');
 if (!container) throw new Error('Root element missing');
 
 createRoot(container).render(<App />);
+
+if (import.meta.env.PROD && 'serviceWorker' in navigator) {
+  window.addEventListener('load', () => {
+    navigator.serviceWorker.register(`${import.meta.env.BASE_URL}sw.js`).catch(() => {});
+  });
+}
