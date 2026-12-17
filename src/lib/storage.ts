@@ -197,81 +197,149 @@ function loadAI(parsed: Record<string, unknown>, fallback: AIConfig): AIConfig {
   return { activeId: activeId || DEEPSEEK_PROVIDER.id, providers };
 }
 
+const DATE_KEY_RE = /^\d{4}-\d{2}-\d{2}$/;
+
+function isDateKey(value: unknown): value is string {
+  return typeof value === 'string' && DATE_KEY_RE.test(value);
+}
+
+function asTimestamp(value: unknown): number {
+  return typeof value === 'number' && Number.isFinite(value) ? value : Date.now();
+}
+
+function normalizeDays(value: unknown): AppData['days'] {
+  if (!isRecord(value)) return {};
+  const days: AppData['days'] = {};
+  for (const [date, entry] of Object.entries(value)) {
+    if (!isDateKey(date) || !isRecord(entry) || !isRecord(entry.values)) continue;
+    const values: Record<string, string> = {};
+    for (const [moduleId, text] of Object.entries(entry.values)) {
+      if (typeof text === 'string') values[moduleId] = text;
+    }
+    days[date] = { values, updatedAt: asTimestamp(entry.updatedAt) };
+  }
+  return days;
+}
+
+function normalizeArchives(value: unknown): Archive[] {
+  if (!Array.isArray(value)) return [];
+  const archives: Archive[] = [];
+  for (const item of value) {
+    if (!isRecord(item) || typeof item.id !== 'string' || !item.id) continue;
+    if (item.type !== 'weekly' && item.type !== 'monthly') continue;
+    if (!isDateKey(item.start) || !isDateKey(item.end)) continue;
+    const title = typeof item.title === 'string' && item.title.trim() ? item.title : '';
+    const model = typeof item.model === 'string' && item.model.trim() ? item.model.trim() : '';
+    archives.push({
+      id: item.id,
+      type: item.type,
+      title: title || `${item.type === 'weekly' ? '周报' : '月报'} · ${item.start} – ${item.end}`,
+      start: item.start,
+      end: item.end,
+      content: typeof item.content === 'string' ? item.content : '',
+      sourceDays: typeof item.sourceDays === 'number' && Number.isFinite(item.sourceDays) ? item.sourceDays : 0,
+      ...(model ? { model } : {}),
+      createdAt: asTimestamp(item.createdAt),
+      updatedAt: asTimestamp(item.updatedAt),
+    });
+  }
+  return archives;
+}
+
+function normalizeRestores(value: unknown): AppData['restores'] {
+  if (!isRecord(value)) return {};
+  const restores: AppData['restores'] = {};
+  for (const [date, entry] of Object.entries(value)) {
+    if (!isDateKey(date) || !isRecord(entry) || !isRecord(entry.values)) continue;
+    const values: Record<string, string | null> = {};
+    for (const [moduleId, text] of Object.entries(entry.values)) {
+      if (typeof text === 'string' || text === null) values[moduleId] = text;
+    }
+    const model = typeof entry.model === 'string' && entry.model.trim() ? entry.model.trim() : '';
+    restores[date] = {
+      values,
+      createdAt: asTimestamp(entry.createdAt),
+      ...(model ? { model } : {}),
+    };
+  }
+  return restores;
+}
+
+export function normalizeData(parsed: unknown): AppData | null {
+  if (!isRecord(parsed) || parsed.version !== 2) return null;
+  const fallback = createDefaultData();
+
+  const modules = Array.isArray(parsed.modules)
+    ? (parsed.modules as ModuleDef[])
+        .filter((m) => isRecord(m) && typeof m.id === 'string' && m.id)
+        .map((m) => ({
+          id: m.id,
+          title: typeof m.title === 'string' && m.title.trim() ? m.title : '未命名模块',
+          placeholder: typeof m.placeholder === 'string' ? m.placeholder : '',
+          pinned: Boolean(m.pinned),
+        }))
+    : fallback.modules;
+
+  let days = normalizeDays(parsed.days);
+
+  // Older versions stored pinned content in one global `shared` map; move it to today.
+  const legacyShared = isRecord(parsed.shared) ? (parsed.shared as Record<string, string>) : {};
+  const legacyModules = modules.filter(
+    (module) => module.pinned && (legacyShared[module.id] || '').trim(),
+  );
+  if (legacyModules.length) {
+    const today = todayKey();
+    const seeded = { ...days };
+    let touched = false;
+    for (const module of legacyModules) {
+      const hasOwnValue = Object.values(days).some((entry) => {
+        const value = entry?.values?.[module.id];
+        return value !== undefined && value.trim().length > 0;
+      });
+      if (hasOwnValue) continue;
+      const entry = seeded[today] ?? { values: {}, updatedAt: Date.now() };
+      seeded[today] = {
+        values: { ...entry.values, [module.id]: legacyShared[module.id] },
+        updatedAt: Date.now(),
+      };
+      touched = true;
+    }
+    if (touched) days = seeded;
+  }
+
+  return {
+    version: 2,
+    modules: modules.length ? modules : fallback.modules,
+    days,
+    archives: normalizeArchives(parsed.archives),
+    ai: loadAI(parsed, fallback.ai),
+    templates: isRecord(parsed.templates)
+      ? {
+          daily:
+            typeof parsed.templates.daily === 'string'
+              ? parsed.templates.daily
+              : fallback.templates.daily,
+          weekly:
+            typeof parsed.templates.weekly === 'string'
+              ? parsed.templates.weekly
+              : fallback.templates.weekly,
+          monthly:
+            typeof parsed.templates.monthly === 'string'
+              ? parsed.templates.monthly
+              : fallback.templates.monthly,
+        }
+      : fallback.templates,
+    stylePrompt: loadStylePrompt(parsed, fallback.stylePrompt),
+    restores: normalizeRestores(parsed.restores),
+  };
+}
+
 export function loadData(): AppData {
   const fallback = createDefaultData();
   try {
     const raw = localStorage.getItem(STORAGE_KEY);
     if (!raw) return fallback;
-    const parsed: unknown = JSON.parse(raw);
-    if (!isRecord(parsed) || parsed.version !== 2) return fallback;
-
-    const modules = Array.isArray(parsed.modules)
-      ? (parsed.modules as ModuleDef[])
-          .filter((m) => isRecord(m) && typeof m.id === 'string')
-          .map((m) => ({
-            id: m.id,
-            title: typeof m.title === 'string' && m.title.trim() ? m.title : '未命名模块',
-            placeholder: typeof m.placeholder === 'string' ? m.placeholder : '',
-            pinned: Boolean(m.pinned),
-          }))
-      : fallback.modules;
-
-    let days = isRecord(parsed.days) ? (parsed.days as AppData['days']) : {};
-
-    // Older versions stored pinned content in one global `shared` map; move it to today.
-    const legacyShared = isRecord(parsed.shared)
-      ? (parsed.shared as Record<string, string>)
-      : {};
-    const legacyModules = modules.filter(
-      (module) => module.pinned && (legacyShared[module.id] || '').trim(),
-    );
-    if (legacyModules.length) {
-      const today = todayKey();
-      const seeded = { ...days };
-      let touched = false;
-      for (const module of legacyModules) {
-        const hasOwnValue = Object.values(days).some((entry) => {
-          const value = entry?.values?.[module.id];
-          return value !== undefined && value.trim().length > 0;
-        });
-        if (hasOwnValue) continue;
-        const entry = seeded[today] ?? { values: {}, updatedAt: Date.now() };
-        seeded[today] = {
-          values: { ...entry.values, [module.id]: legacyShared[module.id] },
-          updatedAt: Date.now(),
-        };
-        touched = true;
-      }
-      if (touched) days = seeded;
-    }
-
-    return {
-      version: 2,
-      modules: modules.length ? modules : fallback.modules,
-      days,
-      archives: Array.isArray(parsed.archives) ? (parsed.archives as Archive[]) : [],
-      ai: loadAI(parsed, fallback.ai),
-      templates: isRecord(parsed.templates)
-        ? {
-            daily:
-              typeof parsed.templates.daily === 'string'
-                ? parsed.templates.daily
-                : fallback.templates.daily,
-            weekly:
-              typeof parsed.templates.weekly === 'string'
-                ? parsed.templates.weekly
-                : fallback.templates.weekly,
-            monthly:
-              typeof parsed.templates.monthly === 'string'
-                ? parsed.templates.monthly
-                : fallback.templates.monthly,
-          }
-        : fallback.templates,
-      stylePrompt: loadStylePrompt(parsed, fallback.stylePrompt),
-      restores: isRecord(parsed.restores)
-        ? (parsed.restores as AppData['restores'])
-        : {},
-    };
+    return normalizeData(JSON.parse(raw)) ?? fallback;
   } catch {
     return fallback;
   }

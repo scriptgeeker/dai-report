@@ -2,6 +2,7 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 import type { AppData, Archive, ArchiveType, AIConfig, Templates } from './types';
 import { uid } from './defaults';
 import { loadData, saveData } from './lib/storage';
+import type { ImportMode } from './lib/backup';
 import { hasRangeContent, dayHasContent, moduleValue, dayReportText } from './lib/content';
 import { isAIConfigured } from './lib/ai';
 import { copyText } from './lib/text';
@@ -18,6 +19,7 @@ import { PolishDialog } from './components/PolishDialog';
 import { GeneratorDialog } from './components/GeneratorDialog';
 import { ArchiveDialog } from './components/ArchiveDialog';
 import { DayPreviewDialog } from './components/DayPreviewDialog';
+import { DataDialog } from './components/DataDialog';
 import { Toast, type ToastKind, type ToastState } from './components/Toast';
 import type { SearchResult } from './lib/search';
 
@@ -29,6 +31,7 @@ type DialogState =
   | { kind: 'day-preview'; date: string }
   | { kind: 'generate'; type: ArchiveType; dates: string[]; start: string; end: string; nonce: number }
   | { kind: 'archive'; id: string }
+  | { kind: 'data' }
   | null;
 
 export default function App() {
@@ -333,6 +336,17 @@ export default function App() {
     }));
   }
 
+  function importData(next: AppData, mode: ImportMode) {
+    setData(next);
+    setDialog(null);
+    const messages: Record<ImportMode, string> = {
+      partial: '已按部分覆盖导入备份数据',
+      append: '已补充导入备份数据',
+      replace: '已用备份完全覆盖当前数据',
+    };
+    notify(messages[mode], 'success');
+  }
+
   function handleSearchPick(result: SearchResult) {
     if (result.kind === 'day') {
       setSelectedDate(result.date);
@@ -357,6 +371,7 @@ export default function App() {
         ai={data.ai}
         onSearch={() => setDialog({ kind: 'search' })}
         onSettings={() => setDialog({ kind: 'settings' })}
+        onData={() => setDialog({ kind: 'data' })}
       />
 
       <div className="app-body">
@@ -404,6 +419,15 @@ export default function App() {
           stylePrompt={data.stylePrompt}
           onSave={saveSettings}
           onClose={closeDialog}
+        />
+      )}
+
+      {dialog?.kind === 'data' && (
+        <DataDialog
+          data={data}
+          onImport={importData}
+          onClose={closeDialog}
+          notify={notify}
         />
       )}
 

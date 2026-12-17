@@ -1,4 +1,4 @@
-import { Search, Settings2 } from 'lucide-react';
+import { Database, Search, Settings2 } from 'lucide-react';
 import type { AIConfig } from '../types';
 import { activeProvider, isAIConfigured } from '../lib/ai';
 
@@ -6,9 +6,10 @@ interface TopBarProps {
   ai: AIConfig;
   onSearch: () => void;
   onSettings: () => void;
+  onData: () => void;
 }
 
-export function TopBar({ ai, onSearch, onSettings }: TopBarProps) {
+export function TopBar({ ai, onSearch, onSettings, onData }: TopBarProps) {
   const ready = isAIConfigured(ai);
   const provider = activeProvider(ai);
   return (
@@ -29,18 +30,30 @@ export function TopBar({ ai, onSearch, onSettings }: TopBarProps) {
         <kbd>Ctrl K</kbd>
       </button>
 
-      <button
-        type="button"
-        className={`ai-chip ${ready ? 'is-ready' : ''}`}
-        onClick={onSettings}
-        title="AI 服务设置"
-      >
-        <span className="ai-dot" />
-        <span className="ai-label">
-          {ready ? `${provider.name} · ${provider.model}` : 'AI 未配置'}
-        </span>
-        <Settings2 size={14} />
-      </button>
+      <div className="topbar-actions">
+        <button
+          type="button"
+          className="top-icon-btn"
+          onClick={onData}
+          title="数据备份与导入"
+          aria-label="数据备份与导入"
+        >
+          <Database size={15} />
+        </button>
+
+        <button
+          type="button"
+          className={`ai-chip ${ready ? 'is-ready' : ''}`}
+          onClick={onSettings}
+          title="AI 服务设置"
+        >
+          <span className="ai-dot" />
+          <span className="ai-label">
+            {ready ? `${provider.name} · ${provider.model}` : 'AI 未配置'}
+          </span>
+          <Settings2 size={14} />
+        </button>
+      </div>
     </header>
   );
 }

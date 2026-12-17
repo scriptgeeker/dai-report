@@ -87,7 +87,7 @@ select {
   flex: none;
   display: flex;
   align-items: center;
-  gap: 1.5rem;
+  gap: 1rem;
   padding: env(safe-area-inset-top, 0px) max(1.25rem, env(safe-area-inset-right, 0px)) 0
     max(1.25rem, env(safe-area-inset-left, 0px));
   background: var(--card);
@@ -134,8 +134,11 @@ select {
 }
 
 .search-trigger {
+  flex: 1 1 14rem;
   margin: 0 auto;
-  width: min(26rem, 42vw);
+  width: auto;
+  max-width: 32rem;
+  min-width: 0;
   height: 2.15rem;
   display: flex;
   align-items: center;
@@ -178,6 +181,34 @@ kbd {
   white-space: nowrap;
 }
 
+.top-icon-btn {
+  flex: none;
+  width: 2.15rem;
+  height: 2.15rem;
+  display: grid;
+  place-items: center;
+  padding: 0;
+  border: 1px solid var(--line);
+  border-radius: 0.55rem;
+  background: var(--card);
+  color: var(--muted);
+  cursor: pointer;
+  transition: border-color 0.15s ease, color 0.15s ease, background 0.15s ease;
+}
+
+.top-icon-btn:hover {
+  border-color: color-mix(in srgb, var(--accent) 35%, var(--line));
+  color: var(--ink-2);
+  background: #fafbf8;
+}
+
+.topbar-actions {
+  flex: none;
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+}
+
 .ai-chip {
   flex: none;
   height: 2.15rem;
@@ -214,7 +245,7 @@ kbd {
 }
 
 .ai-label {
-  max-width: 15rem;
+  max-width: 12rem;
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
@@ -1706,6 +1737,156 @@ textarea.input {
   color: var(--muted);
 }
 
+/* data backup */
+
+.data-section {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 1rem;
+  padding: 0.9rem 1rem;
+  border: 1px solid var(--line);
+  border-radius: 0.7rem;
+  background: #fbfcf9;
+}
+
+.data-section-text {
+  display: flex;
+  flex-direction: column;
+  gap: 0.2rem;
+  min-width: 0;
+}
+
+.data-section-text h3 {
+  margin: 0;
+  font-size: 0.82rem;
+  font-weight: 600;
+  color: var(--ink);
+}
+
+.data-section-text p {
+  margin: 0;
+  font-size: 0.72rem;
+  line-height: 1.55;
+  color: var(--muted);
+}
+
+.data-section-text .hint {
+  font-size: 0.66rem;
+}
+
+.data-section .btn {
+  flex: none;
+}
+
+.import-card {
+  display: flex;
+  flex-direction: column;
+  gap: 0.55rem;
+  padding: 0.85rem 1rem;
+  border: 1px solid var(--line);
+  border-radius: 0.7rem;
+  background: #fbfcf9;
+}
+
+.import-modes {
+  display: flex;
+  flex-direction: column;
+  gap: 0.4rem;
+}
+
+.import-mode {
+  display: flex;
+  align-items: flex-start;
+  gap: 0.55rem;
+  padding: 0.55rem 0.65rem;
+  border: 1px solid var(--line);
+  border-radius: 0.55rem;
+  background: var(--card);
+  cursor: pointer;
+  transition: border-color 0.15s ease, background 0.15s ease;
+}
+
+.import-mode:hover {
+  border-color: color-mix(in srgb, var(--accent) 30%, var(--line));
+}
+
+.import-mode.is-active {
+  border-color: color-mix(in srgb, var(--accent) 45%, var(--line));
+  background: var(--accent-soft);
+}
+
+.import-mode input {
+  flex: none;
+  margin: 0.16rem 0 0;
+  accent-color: var(--accent);
+}
+
+.import-mode-body {
+  display: flex;
+  flex-direction: column;
+  gap: 0.12rem;
+  min-width: 0;
+}
+
+.import-mode-name {
+  font-size: 0.75rem;
+  font-weight: 600;
+  color: var(--ink);
+}
+
+.import-mode-desc {
+  font-size: 0.68rem;
+  line-height: 1.55;
+  color: var(--muted);
+}
+
+.import-mode-plan {
+  font-size: 0.68rem;
+  line-height: 1.55;
+  color: var(--accent-ink);
+}
+
+.import-card-head {
+  display: flex;
+  flex-direction: column;
+  gap: 0.15rem;
+}
+
+.import-card-head strong {
+  font-size: 0.78rem;
+  font-weight: 600;
+  color: var(--ink);
+  word-break: break-all;
+}
+
+.import-card-head span {
+  font-size: 0.7rem;
+  color: var(--muted);
+}
+
+.import-warning {
+  margin: 0;
+  font-size: 0.72rem;
+  font-weight: 600;
+  color: var(--danger);
+}
+
+.import-actions {
+  display: flex;
+  justify-content: flex-end;
+  flex-wrap: wrap;
+  gap: 0.5rem;
+  margin-top: 0.15rem;
+}
+
+.data-error {
+  margin: 0 0.1rem;
+  font-size: 0.72rem;
+  line-height: 1.55;
+  color: var(--danger);
+}
+
 .template-status {
   display: flex;
   align-items: center;
@@ -2154,9 +2335,20 @@ mark {
   }
 }
 
-@media (max-width: 560px) {
+@media (max-width: 760px) {
   .ai-label {
     display: none;
+  }
+
+  .ai-chip {
+    padding: 0 0.6rem;
+  }
+}
+
+@media (max-width: 560px) {
+  .data-section {
+    flex-direction: column;
+    align-items: stretch;
   }
 
   .ai-chip {
